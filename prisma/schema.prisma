@@ -1,0 +1,205 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  MASTER
+  GYM_ADMIN
+}
+
+enum EntityStatus {
+  ACTIVE
+  INACTIVE
+}
+
+model User {
+  id            Int       @id @default(autoincrement())
+  gym_id        Int?
+  name          String
+  email         String    @unique
+  password_hash String
+  role          Role      @default(GYM_ADMIN)
+  created_at    DateTime  @default(now())
+  updated_at    DateTime  @updatedAt
+  disabled_at   DateTime?
+
+  gym           Gym?      @relation(fields: [gym_id], references: [id])
+
+  @@map("users")
+}
+
+model Gym {
+  id          Int       @id @default(autoincrement())
+  name        String
+  cnpj        String    @unique
+  phone       String?
+  email       String?
+  address     String?
+  city        String?
+  state       String?
+  zip_code    String?
+  created_at  DateTime  @default(now())
+  updated_at  DateTime  @updatedAt
+  disabled_at DateTime?
+
+  users             User[]
+  plans             Plan[]
+  memberships       StudentGymMembership[]
+  turnstiles        Turnstile[]
+  accessLogs        AccessLog[]
+  notifications     Notification[]
+
+  @@map("gyms")
+}
+
+model Plan {
+  id                 Int       @id @default(autoincrement())
+  gym_id             Int
+  name               String
+  description        String?
+  price              Float
+  duration_days      Int
+  daily_access_limit Int       @default(1)
+  created_at         DateTime  @default(now())
+  updated_at         DateTime  @updatedAt
+  disabled_at        DateTime?
+
+  gym                Gym       @relation(fields: [gym_id], references: [id])
+  memberships        StudentGymMembership[]
+
+  @@map("plans")
+}
+
+model Student {
+  id          Int       @id @default(autoincrement())
+  full_name   String
+  cpf         String    @unique
+  phone       String?
+  email       String?
+  birth_date  DateTime?
+  created_at  DateTime  @default(now())
+  updated_at  DateTime  @updatedAt
+  disabled_at DateTime?
+
+  memberships StudentGymMembership[]
+  accessLogs  AccessLog[]
+
+  @@map("students")
+}
+
+model StudentGymMembership {
+  id                   Int       @id @default(autoincrement())
+  student_id           Int
+  gym_id               Int
+  plan_id              Int
+  registration_number  String?
+  access_code          String?
+  biometric_identifier String?
+  status               EntityStatus @default(ACTIVE)
+  start_date           DateTime
+  expires_at           DateTime
+  created_at           DateTime  @default(now())
+  updated_at           DateTime  @updatedAt
+  disabled_at          DateTime?
+
+  student              Student   @relation(fields: [student_id], references: [id])
+  gym                  Gym       @relation(fields: [gym_id], references: [id])
+  plan                 Plan      @relation(fields: [plan_id], references: [id])
+  biometries           StudentBiometry[]
+  accessLogs           AccessLog[]
+
+  @@map("student_gym_memberships")
+}
+
+model StudentBiometry {
+  id            Int      @id @default(autoincrement())
+  membership_id Int
+  template      String   @unique
+  finger_name   String?
+  created_at    DateTime @default(now())
+
+  membership    StudentGymMembership @relation(fields: [membership_id], references: [id], onDelete: Cascade)
+
+  @@map("student_biometries")
+}
+
+model Turnstile {
+  id                Int       @id @default(autoincrement())
+  gym_id            Int
+  name              String
+  identifier        String    @unique
+  serial_number     String?
+  local_description String?
+  status            EntityStatus @default(ACTIVE)
+  created_at        DateTime  @default(now())
+  updated_at        DateTime  @updatedAt
+  disabled_at       DateTime?
+
+  gym               Gym       @relation(fields: [gym_id], references: [id])
+  settings          TurnstileSetting?
+  accessLogs        AccessLog[]
+
+  @@map("turnstiles")
+}
+
+model TurnstileSetting {
+  id               Int       @id @default(autoincrement())
+  turnstile_id     Int       @unique
+  integration_type String
+  ip_address       String?
+  port             Int?
+  api_token        String?
+  timeout_seconds  Int       @default(5)
+  last_seen_at     DateTime?
+  created_at       DateTime  @default(now())
+  updated_at       DateTime  @updatedAt
+  disabled_at      DateTime?
+
+  turnstile        Turnstile @relation(fields: [turnstile_id], references: [id])
+
+  @@map("turnstile_settings")
+}
+
+enum AccessStatus {
+  ALLOWED
+  DENIED
+}
+
+model AccessLog {
+  id            Int       @id @default(autoincrement())
+  student_id    Int
+  gym_id        Int
+  membership_id Int?
+  turnstile_id  Int
+  access_date   DateTime  @default(now()) @db.Date
+  access_time   DateTime  @default(now()) @db.Time
+  status        AccessStatus
+  reason        String?   
+  created_at    DateTime  @default(now())
+
+  student       Student   @relation(fields: [student_id], references: [id])
+  gym           Gym       @relation(fields: [gym_id], references: [id])
+  membership    StudentGymMembership? @relation(fields: [membership_id], references: [id])
+  turnstile     Turnstile @relation(fields: [turnstile_id], references: [id])
+
+  @@map("access_logs")
+}
+
+model Notification {
+  id         Int       @id @default(autoincrement())
+  gym_id     Int?
+  type       String    // "info" | "warning" | "error" | "success"
+  title      String
+  message    String
+  read       Boolean   @default(false)
+  created_at DateTime  @default(now())
+
+  gym        Gym?      @relation(fields: [gym_id], references: [id])
+
+  @@map("notifications")
+}
