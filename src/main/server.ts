@@ -22,11 +22,17 @@ app.get("/ping", async (request, reply) => {
 export async function bootstrap() {
   try {
     const origins = process.env.FRONTEND_URL 
-      ? process.env.FRONTEND_URL.split(",") 
+      ? process.env.FRONTEND_URL.split(",").map(o => o.trim()) 
       : ["http://localhost:8080", "http://localhost:5173", "http://localhost:3000"];
 
     app.register(fastifyCors, {
-      origin: origins,
+      origin: (origin, cb) => {
+        if (!origin || origins.includes(origin) || origin.endsWith(".vercel.app") || origin.includes("ngrok-free.app")) {
+          cb(null, true);
+          return;
+        }
+        cb(new Error("Not allowed by CORS"), false);
+      },
       methods: ["GET", "POST", "PUT", "DELETE", "OPTIONS"],
     });
 
